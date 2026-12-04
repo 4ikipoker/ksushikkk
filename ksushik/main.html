@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>прив</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#08080c;color:#e8e6e3;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .bg-layer{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;
+    transition:opacity 1.2s ease, filter 1.2s ease, transform 1.2s ease;z-index:0}
+  .bg-layer.front{opacity:1;z-index:2}
+  .bg-layer.back{opacity:1;z-index:1}
+  .bg-layer.smoke-out{opacity:0;filter:blur(24px);transform:scale(1.15);z-index:2}
+  .bg-layer.hidden{opacity:0;z-index:1}
+  .overlay{position:fixed;inset:0;z-index:3;
+    background:radial-gradient(ellipse at center, rgba(8,8,12,.15) 0%, rgba(8,8,12,.8) 100%);
+    pointer-events:none}
+  .stage{position:relative;z-index:4;min-height:100dvh;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:24px 20px;text-align:center;overflow-y:auto}
+  .hello{font-size:clamp(24px,7vw,38px);font-weight:600;
+    opacity:0;transform:translateY(14px);transition:all .9s ease .3s}
+  .hello.show{opacity:1;transform:none}
+  .hello.hide{opacity:0 !important;transform:translateY(-14px);pointer-events:none}
+  .hint{position:fixed;bottom:26px;left:0;right:0;z-index:4;
+    text-align:center;color:#9a97a3;font-size:13px;
+    opacity:0;transition:opacity .8s ease 1s;pointer-events:none}
+  .hint.show{opacity:1}
+  .ask{width:100%;max-width:420px;opacity:0;transform:translateY(20px);
+    pointer-events:none;transition:all .9s ease}
+  .ask.show{opacity:1;transform:none;pointer-events:auto}
+  .ask.hide{opacity:0 !important;transform:scale(.94);pointer-events:none}
+  .ask h2{font-size:clamp(22px,6vw,32px);font-weight:600;margin-bottom:18px}
+  .ask textarea{width:100%;min-height:110px;resize:none;
+    background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);
+    border-radius:16px;padding:16px;color:#e8e6e3;font-size:16px;font-family:inherit;
+    line-height:1.45;backdrop-filter:blur(10px);outline:none;margin-bottom:14px;
+    transition:border-color .2s ease}
+  .ask textarea:focus{border-color:rgba(201,167,255,.55)}
+  .ask textarea::placeholder{color:#6f6c78}
+  .send{width:100%;padding:15px;border:none;border-radius:16px;
+    background:#c9a7ff;color:#08080c;font-size:16px;font-weight:600;
+    cursor:pointer;transition:transform .15s ease,opacity .2s ease}
+  .send:active{transform:scale(.97)}
+  .send:disabled{opacity:.5}
+  .reply{margin-top:14px;font-size:15px;color:#d6d3dd;line-height:1.5;
+    min-height:22px;opacity:0;transition:opacity .5s ease}
+  .reply.show{opacity:1}
+  .next{margin-top:22px;width:100%;padding:15px;border:none;border-radius:16px;
+    background:rgba(255,255,255,.1);color:#e8e6e3;font-size:16px;font-weight:600;
+    cursor:pointer;opacity:0;pointer-events:none;transition:opacity .8s ease,transform .15s ease}
+  .next.show{opacity:1;pointer-events:auto}
+  .next:active{transform:scale(.97)}
+  .final{position:fixed;inset:0;z-index:5;
+    display:flex;align-items:center;justify-content:center;
+    padding:24px;text-align:center;
+    opacity:0;pointer-events:none;transition:opacity 1.2s ease}
+  .final.show{opacity:1;pointer-events:auto}
+  .final p{max-width:460px;font-size:clamp(18px,4.5vw,24px);
+    line-height:1.6;font-weight:500;color:#e8e6e3;
+    transform:translateY(16px);transition:transform 1.2s ease}
+  .final.show p{transform:none}
+</style>
+</head>
+<body>
+<video class="bg-layer front" id="bg1" src="video/main1.mp4" autoplay muted loop playsinline></video>
+<video class="bg-layer hidden" id="bg2" src="video/main2.mp4" muted loop playsinline></video>
+<div class="overlay"></div>
+<div class="stage">
+  <div class="hello" id="hello">прив, ксюшикк!!</div>
+  <div class="ask" id="ask">
+    <h2>ти как??</h2>
+  <textarea id="answer" placeholder="напиши, как ти себя чувствуеш??
+можеш писать как обична в диалоге са мной, я написау умны сайт"></textarea>
+    <button class="send" id="send">отправить</button>
+    <div class="reply" id="reply"></div>
+  </div>
+</div>
+<div class="final" id="final">
+  <div>
+    <p id="finalText"></p>
+    <button class="next" id="next">дальше</button>
+  </div>
+</div>
+<div class="hint" id="hint">тапни по экрану</div>
+<script>
+function norm(s){
+  return s.toLowerCase().replace(/ё/g,'е')
+    .replace(/[^a-zа-я0-9\s]/g,' ').replace(/(.)\1{2,}/g,'$1')
+    .replace(/\s+/g,' ').trim();
+}
+function lev(a,b){
+  const m=a.length,n=b.length;
+  const d=Array.from({length:m+1},(_,i)=>[i,...Array(n).fill(0)]);
+  for(let j=0;j<=n;j++) d[0][j]=j;
+  for(let i=1;i<=m;i++) for(let j=1;j<=n;j++)
+    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[m][n];
+}
+const DICT = {
+  good:  ['хорошо','харашо','хоршо','хорош','харашоо','хороса','хорашо'],
+  ok:    ['норм','нормально','нармально','нарм','нормльно','нормальна','нармальна','нормс'],
+  bad:   ['плохо','плахо','плоха','неоч','не оч','неочень','не очень','ниоч','ни оч','фигово','хреново','хуево','хуева'],
+  sook:  ['так себе','таксебе','так се','таксибе','ну такое','такое','ниче так','ниче'],
+  great: ['замечательно','замичательно','замечательна','замичательна','супер','класс'],
+  excel: ['отлично','атлично','отлична','атлична','отличноо','прекрасно'],
+  cool:  ['круто','крута','крутаа','крутоо','круть','крутааа'],
+  me:    ['а ты','а ти','ты как','ти как','тыкак','как ты','как ти','у тебя как','у тибя как','ты как там','ти как там']
+};
+function matchCat(text){
+  const t=norm(text), words=t.split(' ');
+  let best=null,bestDist=999;
+  for(const cat in DICT){
+    for(const phrase of DICT[cat]){
+      const p=norm(phrase);
+      if(t.includes(p)) return cat;
+      for(const w of words){
+        if(!w) continue;
+        const d=lev(w,p);
+        if(d<bestDist){bestDist=d;best=cat;}
+      }
+    }
+  }
+  if(best && bestDist<=2) return best;
+  return null;
+}
+const PHRASES = {
+  good:  ['я оч рад, што у тибя все харашо'],
+  ok:    ['я оч рад, што все нармальна'],
+  bad:   ['почимуу? чо случилась? ты можеш написать рассказать ме если хочеш я послушаю попробую тибя поддержать'],
+  sook:  ['почиму? чо случилась у тебя? ты можеш написать рассказать ме если хочеш я послушаю попробую тибя поддержать'],
+  great: ['я оч рад за тибя, правдаа','ето очочочочоч крутаа','ето классна правда я рад за тибя'],
+  excel: ['я оч рад за тибя, правдаа','ето очочочочоч крутаа','ето классна правда я рад за тибя'],
+  cool:  ['я оч рад за тибя, правдаа','ето очочочочоч крутаа','ето классна правда я рад за тибя']
+};
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+
+const bg1=document.getElementById('bg1'),bg2=document.getElementById('bg2');
+const hint=document.getElementById('hint'),hello=document.getElementById('hello');
+const ask=document.getElementById('ask'),replyEl=document.getElementById('reply');
+const sendBtn=document.getElementById('send'),answer=document.getElementById('answer');
+const nextBtn=document.getElementById('next');
+const finalEl = document.getElementById('final');
+const finalText = document.getElementById('finalText');
+let switched=false,questionShown=false,answered=false;
+
+window.addEventListener('load',()=>{hello.classList.add('show');hint.classList.add('show');});
+
+document.body.addEventListener('click',e=>{
+  if(e.target.closest('.ask')) return;
+  if(switched) return;
+  switched=true;hint.classList.remove('show');
+  bg2.currentTime=0;bg2.play().catch(()=>{});
+  bg2.classList.remove('hidden');bg2.classList.add('back');
+  bg1.classList.add('smoke-out');
+  setTimeout(()=>{bg1.classList.remove('front','smoke-out');bg1.classList.add('hidden');bg1.pause();},1300);
+  if(!questionShown){
+    questionShown=true;
+    setTimeout(()=>{ ask.classList.add('show'); }, 3000);
+  }
+});
+
+sendBtn.addEventListener('click', async () => {
+  const text = answer.value.trim();
+  if(!text){ replyEl.textContent='напиши хоть что-нибудь)'; replyEl.classList.add('show'); return; }
+
+  const cat = matchCat(text);
+  let base = '';
+  
+  const alsoMe = /(а\s*ты|а\s*ти|ты\s*как|ти\s*как|как\s*ты|как\s*ти)/i.test(text);
+  const positive = ['good','ok','great','excel','cool'].includes(cat);
+
+  if (cat === 'me') { 
+    base = 'у миня все харашо вроди бы, я старался тут сайтек писау тебе'; 
+  } 
+  else if (cat && PHRASES[cat]) { 
+    base = pick(PHRASES[cat]); 
+  } 
+  else { 
+    base = 'спасибо, што написала'; 
+  }
+
+  if (cat && cat !== 'me') {
+    if (alsoMe && positive) {
+      base = 'я оч рад, што у тибя все харашо, у миня тожи все харашо вроди бы, я старался тут сайтек писау тебе';
+    } else if (alsoMe && !positive) {
+      base += ', у миня все харашо вроди бы, я старался тут сайтек писау тебе';
+    } else if (positive) {
+      base += ', у миня тожи все харашо вроди бы, я старался тут сайтек писау тебе';
+    }
+  }
+
+  ask.classList.add('hide');
+  hello.classList.add('hide');
+  
+  finalText.textContent = base;
+  setTimeout(() => { finalEl.classList.add('show'); }, 500);
+
+  if(!answered){
+    answered = true;
+    setTimeout(() => nextBtn.classList.add('show'), 1800);
+  }
+
+  sendBtn.disabled = true;
+
+  try{
+    await fetch('https://api.web3forms.com/submit',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      body: JSON.stringify({
+        access_key:'eb7b06d5-1e0c-4786-9550-0ce816b86f2c',
+        email:'dugarovtimofej@gmail.com',
+        subject:'ответ с сайта: как дела?',
+        message:text
+      })
+    });
+  }catch(e){}
+});
+
+nextBtn.addEventListener('click',()=>{location.href='why.html';});
+</script>
+</body>
+</html>
